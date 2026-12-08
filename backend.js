@@ -17,7 +17,7 @@
   #dpLogin p{color:#b9bfc6;margin:0 0 20px;font-size:15px}
   #dpLogin input{width:100%;min-height:48px;border-radius:10px;border:1px solid #333;background:#111;color:#fff;padding:0 14px;font-size:16px;margin-bottom:10px;box-sizing:border-box}
   #dpLogin button{width:100%;min-height:48px;border-radius:10px;border:0;background:#1470B1;color:#fff;font-weight:600;font-size:16px;cursor:pointer}
-  #dpLogin button.sec{background:transparent;border:1px solid #444;margin-top:8px}
+  #dpLogin button.sec{background:transparent;border:1px solid #444;margin-top:8px;font-weight:500;font-size:15px}
   #dpLogin .msg{min-height:24px;margin-top:14px;font-size:14px;color:#8cc4ec}
   #dpLogin .err{color:#ff9b9b}
   .dp-out{display:block;width:100%;text-align:left;border:0;background:none;color:var(--mut,#666);padding:12px 14px;border-radius:10px;font:inherit;cursor:pointer;border-top:1px solid var(--line,#ddd);margin-top:4px}
@@ -44,26 +44,31 @@
   window.DP_SB = sb;
 
   function showLogin(note) {
-    const el = screen(`<h1>Inloggen</h1><p>Vul je e-mailadres in. Je krijgt een mail met een inloglink.</p>
-      <form id="dpF"><input id="dpE" type="email" autocomplete="email" placeholder="naam@11doublepass.nl" required><button type="submit">Stuur inloglink</button></form>
+    const el = screen(`<h1>Inloggen</h1><p>Log één keer in, daarna onthoudt dit apparaat je.</p>
+      <form id="dpP"><input id="dpE" type="email" autocomplete="username" placeholder="naam@11doublepass.nl" required>
+      <input id="dpW" type="password" autocomplete="current-password" placeholder="Wachtwoord" required><button type="submit">Inloggen</button></form>
+      <button type="button" class="sec" id="dpL">Wachtwoord vergeten? Stuur me een inloglink</button>
       <form id="dpC" hidden><input id="dpT" inputmode="numeric" autocomplete="one-time-code" placeholder="6-cijferige code uit de mail"><button type="submit">Inloggen met code</button></form>
       <div class="msg" id="dpM">${note || ''}</div>`);
-    const m = el.querySelector('#dpM');
-    el.querySelector('#dpF').addEventListener('submit', async e => {
-      e.preventDefault();
-      const email = el.querySelector('#dpE').value.trim().toLowerCase();
+    const m = el.querySelector('#dpM'), mail = () => el.querySelector('#dpE').value.trim().toLowerCase();
+    const fail = t => { m.className = 'msg err'; m.textContent = t; };
+    el.querySelector('#dpP').addEventListener('submit', async e => {
+      e.preventDefault(); m.className = 'msg'; m.textContent = 'Inloggen…';
+      const { error } = await sb.auth.signInWithPassword({ email: mail(), password: el.querySelector('#dpW').value });
+      if (error) fail('E-mail of wachtwoord klopt niet. Gebruik anders de inloglink.');
+    });
+    el.querySelector('#dpL').addEventListener('click', async () => {
+      if (!mail()) { fail('Vul eerst je e-mailadres in.'); el.querySelector('#dpE').focus(); return; }
       m.className = 'msg'; m.textContent = 'Versturen…';
-      const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: location.origin + location.pathname } });
-      if (error) { m.className = 'msg err'; m.textContent = /not allowed|signups|not found/i.test(error.message) ? 'Dit e-mailadres heeft geen toegang. Vraag Laz om je uit te nodigen.' : 'Versturen lukte niet: ' + error.message; return; }
-      m.textContent = 'Check je mail en klik op de link. Kreeg je een code? Vul die hierboven in.';
+      const { error } = await sb.auth.signInWithOtp({ email: mail(), options: { shouldCreateUser: false, emailRedirectTo: location.origin + location.pathname } });
+      if (error) { fail(/not allowed|signups|not found/i.test(error.message) ? 'Dit e-mailadres heeft geen toegang. Vraag Laz om je toe te voegen.' : /rate|seconds/i.test(error.message) ? 'Even wachten: er is net al een mail verstuurd.' : 'Versturen lukte niet: ' + error.message); return; }
+      m.textContent = 'Check je mail (ook je spam) en klik op de link, of vul de code in.';
       el.querySelector('#dpC').hidden = false;
-      el.querySelector('#dpC').dataset.email = email;
     });
     el.querySelector('#dpC').addEventListener('submit', async e => {
       e.preventDefault();
-      const email = e.target.dataset.email, token = el.querySelector('#dpT').value.trim();
-      const { error } = await sb.auth.verifyOtp({ email, token, type: 'email' });
-      if (error) { m.className = 'msg err'; m.textContent = 'Die code klopt niet of is verlopen.'; }
+      const { error } = await sb.auth.verifyOtp({ email: mail(), token: el.querySelector('#dpT').value.trim(), type: 'email' });
+      if (error) fail('Die code klopt niet of is verlopen.');
     });
   }
 
