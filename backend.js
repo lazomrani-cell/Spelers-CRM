@@ -45,8 +45,8 @@
 
   function showLogin(note) {
     const el = screen(`<h1>Inloggen</h1><p>Log één keer in, daarna onthoudt dit apparaat je.</p>
-      <form id="dpP"><input id="dpE" type="email" autocomplete="username" placeholder="naam@11doublepass.nl" required>
-      <input id="dpW" type="password" autocomplete="current-password" placeholder="Wachtwoord" required><button type="submit">Inloggen</button></form>
+      <form id="dpP"><input id="dpE" type="email" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="naam@11doublepass.nl" required>
+      <input id="dpW" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Wachtwoord" required><button type="submit">Inloggen</button></form>
       <button type="button" class="sec" id="dpL">Wachtwoord vergeten? Stuur me een inloglink</button>
       <form id="dpC" hidden><input id="dpT" inputmode="numeric" autocomplete="one-time-code" placeholder="6-cijferige code uit de mail"><button type="submit">Inloggen met code</button></form>
       <div class="msg" id="dpM">${note || ''}</div>`);
@@ -54,8 +54,8 @@
     const fail = t => { m.className = 'msg err'; m.textContent = t; };
     el.querySelector('#dpP').addEventListener('submit', async e => {
       e.preventDefault(); m.className = 'msg'; m.textContent = 'Inloggen…';
-      const { error } = await sb.auth.signInWithPassword({ email: mail(), password: el.querySelector('#dpW').value });
-      if (error) fail('E-mail of wachtwoord klopt niet. Gebruik anders de inloglink.');
+      const { error } = await sb.auth.signInWithPassword({ email: mail(), password: el.querySelector('#dpW').value.trim() });
+      if (error) fail(/invalid/i.test(error.message) ? 'E-mail of wachtwoord klopt niet. Let op hoofdletters en het verschil tussen 0/O en 1/l/I, of gebruik de inloglink.' : /rate|many/i.test(error.message) ? 'Te veel pogingen. Wacht een paar minuten of gebruik de inloglink.' : 'Inloggen lukte niet: ' + error.message);
     });
     el.querySelector('#dpL').addEventListener('click', async () => {
       if (!mail()) { fail('Vul eerst je e-mailadres in.'); el.querySelector('#dpE').focus(); return; }
