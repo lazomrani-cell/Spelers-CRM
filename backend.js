@@ -43,7 +43,23 @@
   });
   window.DP_SB = sb;
 
+  // ---------- automatisch uitloggen na 15 minuten zonder activiteit ----------
+  const IDLE_MS = 15 * 60 * 1000, LAST = 'dp-last-active';
+  const getLast = () => { try { return +localStorage.getItem(LAST) || 0; } catch (e) { return 0; } };
+  const touch = () => { try { localStorage.setItem(LAST, String(Date.now())); } catch (e) {} };
+  const idleNote = 'Je bent uitgelogd omdat je langer dan 15 minuten niet actief was.';
+  function idleOut() { try { sessionStorage.setItem('dp-idle', '1'); } catch (e) {} sb.auth.signOut().then(() => location.reload()); }
+  function watchIdle() {
+    let lastWrite = 0;
+    const act = () => { const n = Date.now(); if (n - lastWrite > 10000) { lastWrite = n; touch(); } };
+    ['pointerdown', 'keydown', 'touchstart', 'scroll', 'mousemove', 'wheel'].forEach(ev => window.addEventListener(ev, act, { passive: true, capture: true }));
+    const check = () => { if (Date.now() - getLast() > IDLE_MS) idleOut(); };
+    setInterval(check, 30000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+  }
+
   function showLogin(note) {
+    try { if (!note && sessionStorage.getItem('dp-idle')) { note = idleNote; sessionStorage.removeItem('dp-idle'); } } catch (e) {}
     const el = screen(`<h1>Inloggen</h1><p>Log één keer in, daarna onthoudt dit apparaat je.</p>
       <form id="dpP"><input id="dpE" type="email" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="naam@11doublepass.nl" required>
       <input id="dpW" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Wachtwoord" required><button type="submit">Inloggen</button></form>
@@ -195,6 +211,7 @@
       return;
     }
     hideScreen();
+    touch(); watchIdle();
     startRealtime();
     const mnu = document.getElementById('mnu');
     if (mnu && !mnu.querySelector('.dp-out')) {
@@ -209,7 +226,9 @@
   onBody(async () => {
     screen(`<p>Laden…</p>`);
     const { data } = await sb.auth.getSession();
-    if (data.session) start(data.session); else showLogin();
+    let session = data.session;
+    if (session && getLast() && Date.now() - getLast() > IDLE_MS) { try { sessionStorage.setItem('dp-idle', '1'); } catch (e) {} await sb.auth.signOut(); session = null; }
+    if (session) start(session); else showLogin();
     sb.auth.onAuthStateChange((ev, session) => {
       if (session && !started) start(session);
       if (ev === 'SIGNED_OUT') location.reload();
